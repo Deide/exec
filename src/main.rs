@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 #[derive(Parser)]
 #[command(name = "exec")]
 #[command(about = "A multiplexed persistent shell manager", long_about = None)]
+#[command(version)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
