@@ -4,6 +4,8 @@ version = "0.1.1"
 edition = "2024"
 
 [dependencies]
+# Cli argument parsing
+clap = { version = "4.6", features = ["derive"] }
 # Cross-platform local sockets
 interprocess = "2.4.0"
 # Error handling

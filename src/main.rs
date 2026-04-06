@@ -1,43 +1,98 @@
 use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
 use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
-const SOCKET_NAME: &str = "exec_shell";
+#[derive(Parser)]
+#[command(name = "exec")]
+#[command(about = "A multiplexed persistent shell manager", long_about = None)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Start a new persistent shell daemon
+    Start {
+        /// The executable to run (e.g., pwsh, zsh, cmd, nushell)
+        shell: String,
+        /// Unique name for this shell instance
+        #[arg(short, long)]
+        name: String,
+        /// Arguments to pass to the shell (e.g., "-NoProfile")
+        #[arg(short, long)]
+        args: Option<String>,
+    },
+    /// Run a command in an existing shell daemon
+    Run {
+        /// The name of the shell instance to use
+        #[arg(short, long)]
+        name: String,
+        /// The command to execute in that shell
+        #[arg(last = true)] // Treats everything after '--' as the command
+        cmd: String,
+    },
+    /// Quit an existing shell daemon
+    Quit {
+        /// The name of the shell instance to quit
+        #[arg(short, long)]
+        name: String,
+    },
+}
+
+const SOCKET_PREFIX: &str = "exec_shell";
 
 fn main() -> Result<()> {
-    let name = SOCKET_NAME
-        .to_ns_name::<interprocess::local_socket::GenericNamespaced>()
-        .context("Failed to format socket name")?;
+    let cli = Cli::parse();
 
-    match Stream::connect(name.clone()) {
-        Ok(mut client_stream) => {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            if !args.is_empty() {
-                let msg = args.join(" ");
-                client_stream.write_all(msg.as_bytes())?;
-                client_stream.write_all(b"\n")?;
-                client_stream.flush()?;
-            }
+    match cli.command {
+        Commands::Start { shell, name, args } => {
+            let socket_name = get_socket_name(&name)?;
+            run_daemon(socket_name, &shell, args)
+        }
+        Commands::Run { name, cmd } => {
+            let socket_name = get_socket_name(&name)?;
+            let mut stream = Stream::connect(socket_name)
+                .context(format!("Shell '{}' is not running.", name))?;
+
+            stream.write_all(cmd.as_bytes())?;
+            stream.write_all(b"\n")?;
+            stream.flush()?;
             Ok(())
         }
+        Commands::Quit { name } => {
+            let socket_name = get_socket_name(&name)?;
+            let mut stream = Stream::connect(socket_name)
+                .context(format!("Shell '{}' is not running.", name))?;
 
-        Err(_) => {
-            println!("No daemon found. Starting persistent shell...");
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            run_daemon(name, args[0].as_str(), args[1..].to_vec())
+            stream.write_all(b"exit\n")?;
+            stream.flush()?;
+            Ok(())
         }
     }
+}
+
+fn get_socket_name(name: &str) -> Result<interprocess::local_socket::Name<'_>> {
+    (String::from(SOCKET_PREFIX) + name)
+        .to_ns_name::<interprocess::local_socket::GenericNamespaced>()
+        .context("Failed to format socket name")
 }
 
 fn run_daemon(
     name: interprocess::local_socket::Name<'_>,
     shell: &str,
-    args: Vec<String>,
+    args: Option<String>,
 ) -> Result<()> {
-    // Spawn the shell
-    let mut child = Command::new(shell)
-        .args(args)
+    // Build the Command
+    let mut command = Command::new(shell);
+
+    if let Some(a) = args {
+        command.arg(a);
+    }
+
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -62,7 +117,7 @@ fn run_daemon(
                 if let Ok(_) = stream.read_to_string(&mut buf) {
                     let cmd = buf.trim();
 
-                    // --- NEW SHUTDOWN LOGIC ---
+                    // Specifically watch for exit or quit commands to gracefully shut down the daemon
                     if cmd == "exit" || cmd == "quit" {
                         println!("Shutdown command received. Exiting...");
                         return Ok(()); // This breaks the loop and ends the program
