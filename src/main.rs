@@ -18,7 +18,7 @@ enum Commands {
     Start {
         /// The executable to run (e.g., pwsh, zsh, cmd, nushell)
         shell: String,
-        /// Unique name for this shell instance
+        /// Unique name for this shell instance. This will be the name of the pipe but with a 'exec_shell_' prefix.
         #[arg(short, long)]
         name: String,
         /// Arguments to pass to the shell (e.g., "-NoProfile")
@@ -31,8 +31,9 @@ enum Commands {
         #[arg(short, long)]
         name: String,
         /// The command to execute in that shell
-        #[arg(last = true)] // Treats everything after '--' as the command
-        cmd: String,
+        #[arg(last = true, allow_hyphen_values = true)]
+        // Treats everything after '--' as the command
+        cmd: Vec<String>,
     },
     /// Quit an existing shell daemon
     Quit {
@@ -42,7 +43,7 @@ enum Commands {
     },
 }
 
-const SOCKET_PREFIX: &str = "exec_shell";
+const SOCKET_PREFIX: &str = "exec_shell_";
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -57,7 +58,7 @@ fn main() -> Result<()> {
             let mut stream = Stream::connect(socket_name)
                 .context(format!("Shell '{}' is not running.", name))?;
 
-            stream.write_all(cmd.as_bytes())?;
+            stream.write_all(cmd.join(" ").as_bytes())?;
             stream.write_all(b"\n")?;
             stream.flush()?;
             Ok(())
@@ -117,7 +118,8 @@ fn run_daemon(
                 if let Ok(_) = stream.read_to_string(&mut buf) {
                     let cmd = buf.trim();
 
-                    // Specifically watch for exit or quit commands to gracefully shut down the daemon
+                    // Specifically watch for exit or quit commands to shut it down
+                    // Maybe there's a better way of doing this?
                     if cmd == "exit" || cmd == "quit" {
                         println!("Shutdown command received. Exiting...");
                         return Ok(()); // This breaks the loop and ends the program
