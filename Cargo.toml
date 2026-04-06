@@ -1,0 +1,10 @@
+[package]
+name = "exec"
+version = "0.1.1"
+edition = "2024"
+
+[dependencies]
+# Cross-platform local sockets
+interprocess = "2.4.0"
+# Error handling
+anyhow = "1.0.102"
