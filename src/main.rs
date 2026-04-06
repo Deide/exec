@@ -22,7 +22,7 @@ enum Commands {
         #[arg(short, long)]
         name: String,
         /// Arguments to pass to the shell (e.g., "-NoProfile")
-        #[arg(short, long)]
+        #[arg(short, long, allow_hyphen_values = true)]
         args: Option<String>,
     },
     /// Run a command in an existing shell daemon
@@ -89,7 +89,7 @@ fn run_daemon(
     let mut command = Command::new(shell);
 
     if let Some(a) = args {
-        command.arg(a);
+        command.args(a.split_whitespace());
     }
 
     let mut child = command
