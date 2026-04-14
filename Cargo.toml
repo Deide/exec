@@ -1,12 +1,14 @@
 [package]
 name = "exec"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
+# async runtime
+tokio = { version = "1.51.1", features = ["full"] }
 # Cli argument parsing
 clap = { version = "4.6", features = ["derive"] }
 # Cross-platform local sockets
-interprocess = "2.4.0"
+interprocess = { version = "2.4.0", features = ["tokio"] }
 # Error handling
 anyhow = "1.0.102"
