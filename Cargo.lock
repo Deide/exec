@@ -140,12 +140,13 @@ dependencies = [
 
 [[package]]
 name = "exec"
-version = "0.2.0"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
  "interprocess",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

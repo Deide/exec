@@ -1,6 +1,6 @@
 [package]
 name = "exec"
-version = "0.2.0"
+version = "0.4.2"
 edition = "2024"
 
 [dependencies]
@@ -12,3 +12,7 @@ clap = { version = "4.6", features = ["derive"] }
 interprocess = { version = "2.4.0", features = ["tokio"] }
 # Error handling
 anyhow = "1.0.102"
+
+[target.'cfg(windows)'.dependencies]
+# Console code pages and Ctrl+C delivery to the shell
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
